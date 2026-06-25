@@ -1,0 +1,9 @@
+fastapi==0.123.7
+uvicorn==0.38.0
+SQLAlchemy==2.0.44
+psycopg2-binary==2.9.11
+python-jose==3.5.0
+argon2-cffi==25.1.0
+pydantic==2.12.5
+email-validator==2.3.0
+python-multipart==0.0.20
