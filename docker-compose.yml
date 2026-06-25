@@ -1,0 +1,184 @@
+name: iot-monitoring
+
+services:
+  postgres-signing:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-1234}
+      POSTGRES_DB: db_auth
+    ports:
+      - "${POSTGRES_SIGNING_PORT:-5436}:5432"
+    volumes:
+      - postgres_signing_data:/var/lib/postgresql/data
+      - ./signing/init.sql:/docker-entrypoint-initdb.d/init.sql
+    networks:
+      - net-monitoring
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-admin} -d db_auth"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  postgres-devices:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-1234}
+      POSTGRES_DB: db_devices
+    ports:
+      - "${POSTGRES_DEVICES_PORT:-5433}:5432"
+    volumes:
+      - postgres_devices_data:/var/lib/postgresql/data
+      - ./device-management/init.sql:/docker-entrypoint-initdb.d/init.sql
+    networks:
+      - net-monitoring
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-admin} -d db_devices"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  mongodb:
+    image: mongo:7
+    ports:
+      - "${MONGO_PORT:-27017}:27017"
+    volumes:
+      - mongodb_data:/data/db
+    networks:
+      - net-monitoring
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    networks:
+      - net-monitoring
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    ports:
+      - "${RABBITMQ_PORT:-5672}:5672"
+      - "${RABBITMQ_MGMT_PORT:-15672}:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    networks:
+      - net-monitoring
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  signing:
+    build: ./signing
+    ports:
+      - "${SIGNING_PORT:-8000}:8000"
+    environment:
+      SERVER_DB: postgres-signing
+      NAME_DB: db_auth
+      USER_DB: ${POSTGRES_USER:-admin}
+      PASSWORD_DB: ${POSTGRES_PASSWORD:-1234}
+      SECRET_KEY: ${JWT_SECRET:-change_me_in_production}
+      JWT_SECRET: ${JWT_SECRET:-change_me_in_production}
+      EXPIRE_TIME: ${JWT_EXPIRE_MINUTES:-60}
+    volumes:
+      - ./signing/logs:/app/logs
+    depends_on:
+      postgres-signing:
+        condition: service_healthy
+    networks:
+      - net-monitoring
+
+  device-management:
+    build: ./device-management
+    ports:
+      - "${DEVICE_PORT:-8001}:8001"
+    environment:
+      SERVER_DB: postgres-devices
+      NAME_DB: db_devices
+      USER_DB: ${POSTGRES_USER:-admin}
+      PASSWORD_DB: ${POSTGRES_PASSWORD:-1234}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      JWT_SECRET: ${JWT_SECRET:-change_me_in_production}
+    volumes:
+      - ./device-management/logs:/app/logs
+    depends_on:
+      postgres-devices:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - net-monitoring
+
+  monitoring:
+    build: ./monitoring
+    ports:
+      - "${MONITORING_PORT:-8003}:8002"
+    environment:
+      MONGO_HOST: mongodb
+      MONGO_PORT: 27017
+      MONGO_DB: ${MONGO_DB:-monitoring_db}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      JWT_SECRET: ${JWT_SECRET:-change_me_in_production}
+      SOCKETIO_CORS_ORIGIN: ${SOCKETIO_CORS_ORIGIN:-http://localhost:8080}
+    volumes:
+      - ./monitoring/logs:/app/logs
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - net-monitoring
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8080}
+        VITE_SOCKET_URL: ${VITE_SOCKET_URL:-http://localhost:8080}
+    ports:
+      - "${FRONTEND_PORT:-3000}:80"
+    networks:
+      - net-monitoring
+
+  nginx:
+    image: nginx:alpine
+    ports:
+      - "${GATEWAY_PORT:-8080}:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - signing
+      - device-management
+      - monitoring
+      - frontend
+    networks:
+      - net-monitoring
+
+networks:
+  net-monitoring:
+    driver: bridge
+
+volumes:
+  postgres_signing_data:
+  postgres_devices_data:
+  mongodb_data:
+  rabbitmq_data:
