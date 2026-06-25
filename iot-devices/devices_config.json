@@ -1,0 +1,22 @@
+[
+  {
+    "id": "00000000-0000-4000-8000-000000000001",
+    "name": "Capteur Température Casablanca",
+    "type": "TEMPERATURE",
+    "location": { "city": "Casablanca", "lat": 33.57, "lon": -7.59 },
+    "interval_seconds": 5,
+    "sensors": [
+      { "name": "temp_1", "type": "TEMPERATURE", "unit": "°C", "min": 18, "max": 35 }
+    ]
+  },
+  {
+    "id": "00000000-0000-4000-8000-000000000002",
+    "name": "Capteur Humidité Rabat",
+    "type": "HUMIDITY",
+    "location": { "city": "Rabat", "lat": 34.02, "lon": -6.84 },
+    "interval_seconds": 8,
+    "sensors": [
+      { "name": "hum_1", "type": "HUMIDITY", "unit": "%", "min": 30, "max": 80 }
+    ]
+  }
+]
