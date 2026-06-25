@@ -1,0 +1,1 @@
+-- Database created via POSTGRES_DB environment variable
